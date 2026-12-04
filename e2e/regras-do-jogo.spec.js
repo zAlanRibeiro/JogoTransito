@@ -164,6 +164,30 @@ test('disparos em sequência não creditam o bônus do guarda duas vezes', async
   expect(await lerPontos(page)).toBe(antes + bonus);
 });
 
+test('mudar o tamanho da janela (F11) não devolve o guarda para a borda', async ({ page }) => {
+  // Regressão: a largura da arena acompanha a janela, e o guarda refazia a
+  // entrada do zero a cada mudança — parecia andar para trás.
+  await iniciarPartida(page);
+  await esperarSinalAberto(page);
+  await liberarCaminho(page);
+  await pararVeiculoSobreAFaixa(page, 1);
+  await page.keyboard.press('e');
+
+  // Quadros 6 e 7 são a pose de multar: ele já chegou ao carro.
+  const guarda = page.locator('img[src*="agente_6"], img[src*="agente_7"]');
+  await guarda.waitFor();
+  const lerX = () => guarda.evaluate((el) => parseFloat(el.style.left));
+  const antes = await lerX();
+
+  // Mais baixa, mesma largura: a arena fica mais larga (600 -> ~730).
+  await page.setViewportSize({ width: 1000, height: 560 });
+  await page.waitForTimeout(500);
+
+  // O carro deste teste fica fixo (animação desligada), então o guarda
+  // também; antes da correção ele pulava ~170px, para fora da tela.
+  expect(Math.abs((await lerX()) - antes)).toBeLessThan(20);
+});
+
 test('as setas do teclado movem igual ao WASD', async ({ page }) => {
   await iniciarPartida(page);
   await esperarSinalAberto(page);

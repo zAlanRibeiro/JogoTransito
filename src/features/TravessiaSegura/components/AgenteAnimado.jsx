@@ -78,6 +78,12 @@ export default function AgenteAnimado({ onComplete, laneIndex, vehicleElsRef, ar
   // primeira pintura, senão o navegador chega a desenhar o guarda no lado
   // errado por um quadro.
   const alvoXRef = useRef(POSICAO_PADRAO);
+  // O lado é decidido uma vez só. O efeito abaixo roda de novo quando a
+  // largura da arena muda (F11, girar o celular), e antes cada rodada
+  // devolvia o guarda para a borda: ele refazia a entrada e parecia andar
+  // para trás. Agora as rodadas seguintes só recalculam onde ele para, já
+  // que o carro parado muda de lugar junto com a largura.
+  const ladoJaDecididoRef = useRef(false);
 
   // A largura da arena muda quando a janela é redimensionada, e o intervalo
   // da animação precisa da largura ATUAL para saber onde o guarda já saiu de
@@ -93,6 +99,7 @@ export default function AgenteAnimado({ onComplete, laneIndex, vehicleElsRef, ar
     const carEl = vehicleElsRef?.current?.get(laneIndex);
     const arenaEl = arenaRef?.current;
     if (!carEl || !arenaEl) {
+      ladoJaDecididoRef.current = true;
       setLadoDecidido(true); // sem medida: entra pela esquerda, como antes
       return;
     }
@@ -111,27 +118,25 @@ export default function AgenteAnimado({ onComplete, laneIndex, vehicleElsRef, ar
     const cabeADireita = espacoADireita >= LARGURA_ESTIMADA_DO_GUARDA;
     // Se não couber dos dois lados (veículo atravessado na tela inteira),
     // fica com o lado mais folgado: melhor um pouco apertado do que em cima.
-    const vemPelaEsquerda = cabeAEsquerda || (!cabeADireita && espacoAEsquerda >= espacoADireita);
-
-    if (vemPelaEsquerda) {
-      direcaoRef.current = 1;
-      setDirecao(1);
-      alvoXRef.current = Math.max(
-        MARGEM_DA_ARENA,
-        esquerdaDoCarro - FOLGA_ATE_O_CARRO - LARGURA_ESTIMADA_DO_GUARDA
-      );
-      setPosicaoX(-LARGURA_ESTIMADA_DO_GUARDA);
-    } else {
-      direcaoRef.current = -1;
-      setDirecao(-1);
-      alvoXRef.current = Math.min(
-        larguraDaArena - MARGEM_DA_ARENA - LARGURA_ESTIMADA_DO_GUARDA,
-        direitaDoCarro + FOLGA_ATE_O_CARRO
-      );
-      setPosicaoX(larguraDaArena + LARGURA_ESTIMADA_DO_GUARDA);
+    if (!ladoJaDecididoRef.current) {
+      ladoJaDecididoRef.current = true;
+      const vemPelaEsquerda = cabeAEsquerda || (!cabeADireita && espacoAEsquerda >= espacoADireita);
+      direcaoRef.current = vemPelaEsquerda ? 1 : -1;
+      setDirecao(direcaoRef.current);
+      setPosicaoX(vemPelaEsquerda ? -LARGURA_ESTIMADA_DO_GUARDA : larguraDaArena + LARGURA_ESTIMADA_DO_GUARDA);
+      setLadoDecidido(true);
     }
-    setLadoDecidido(true);
-  }, [laneIndex, vehicleElsRef, arenaRef, larguraDaArena]);
+
+    alvoXRef.current =
+      direcaoRef.current === 1
+        ? Math.max(MARGEM_DA_ARENA, esquerdaDoCarro - FOLGA_ATE_O_CARRO - LARGURA_ESTIMADA_DO_GUARDA)
+        : Math.min(
+            larguraDaArena - MARGEM_DA_ARENA - LARGURA_ESTIMADA_DO_GUARDA,
+            direitaDoCarro + FOLGA_ATE_O_CARRO
+          );
+    // Já multando, ele acompanha o carro até o novo lugar.
+    if (fase === 'multando') setPosicaoX(alvoXRef.current);
+  }, [laneIndex, vehicleElsRef, arenaRef, larguraDaArena, fase]);
 
   useEffect(() => {
     let interval;
